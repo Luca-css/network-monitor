@@ -1,0 +1,756 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Network Monitor — TrustIT</title>
+  <style>
+    /* ============================================================
+       DARK THEME — Network Monitor
+       ============================================================ */
+    :root {
+      --bg:       #020c1b;
+      --bg2:      #0a192f;
+      --bg3:      #112240;
+      --accent:   #00d4ff;
+      --accent2:  #0099bb;
+      --text:     #c9d1d9;
+      --muted:    #8892a4;
+      --bright:   #e6edf3;
+      --online:   #2ea043;
+      --online-c: #56d364;
+      --degraded-c: #e3b341;
+      --offline-c:  #f85149;
+      --border:   #1e3a5f;
+      --radius:   8px;
+      --glow:     rgba(0, 212, 255, 0.15);
+      --transition: 0.25s ease;
+    }
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { font-size: 14px; }
+    body {
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-track { background: var(--bg2); }
+    ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+
+    /* ── NAV ── */
+    header {
+      position: fixed; top: 0; left: 0; right: 0; height: 56px;
+      background: rgba(2,12,27,0.96); border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; padding: 0 1.5rem; gap: 1rem; z-index: 100;
+      backdrop-filter: blur(12px);
+    }
+    .brand { font-size: 1rem; font-weight: 700; color: var(--accent); display:flex; align-items:center; gap:.5rem; }
+    .brand svg { color: var(--accent); }
+    #wsStatus {
+      margin-left: auto; font-size: .78rem; display: flex; align-items: center; gap: .4rem; color: var(--muted);
+    }
+    #wsStatus .dot {
+      width: 8px; height: 8px; border-radius: 50%; background: var(--offline-c);
+      transition: background .3s; animation: pulse 2s infinite;
+    }
+    #wsStatus .dot.connected { background: var(--online-c); }
+    @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.5} }
+    #alertBadge {
+      background: var(--offline-c); color: #fff; font-size: .7rem; font-weight: 700;
+      border-radius: 99px; padding: 1px 7px; margin-left: .5rem; display:none;
+    }
+    .btn-clear {
+      background: transparent; border: 1px solid var(--border); color: var(--muted);
+      border-radius: var(--radius); padding: .25rem .65rem; font-size:.78rem;
+      cursor: pointer; transition: var(--transition);
+    }
+    .btn-clear:hover { border-color: var(--accent); color: var(--accent); }
+
+    /* ── LAYOUT ── */
+    main { padding-top: 56px; display: flex; flex-direction: column; flex: 1; gap: 1.25rem; padding-bottom: 1.5rem; }
+    .container { max-width: 1440px; margin: 0 auto; padding: 0 1.25rem; width: 100%; }
+
+    /* ── STAT CARDS ── */
+    .stats-row {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: .75rem;
+      padding-top: 1.25rem;
+    }
+    .stat-card {
+      background: var(--bg3); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: .9rem 1rem; text-align: center; transition: var(--transition);
+    }
+    .stat-card:hover { border-color: rgba(0,212,255,.4); box-shadow: 0 0 14px var(--glow); }
+    .stat-v { font-size: 1.9rem; font-weight: 700; color: var(--accent); line-height: 1.1; }
+    .stat-l { font-size: .72rem; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; margin-top: .2rem; }
+
+    /* ── 2-COL GRID ── */
+    .two-col { display: grid; grid-template-columns: 1fr 380px; gap: 1.25rem; }
+    @media (max-width: 1100px) { .two-col { grid-template-columns: 1fr; } }
+
+    /* ── PANELS ── */
+    .panel {
+      background: var(--bg3); border: 1px solid var(--border); border-radius: var(--radius);
+      overflow: hidden;
+    }
+    .panel-header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: .75rem 1rem; border-bottom: 1px solid var(--border);
+      background: var(--bg2);
+    }
+    .panel-title { font-size: .85rem; font-weight: 700; color: var(--bright); display: flex; align-items: center; gap: .4rem; }
+    .panel-body  { padding: 1rem; }
+
+    /* ── CANVAS CHART ── */
+    #chartCanvas { width: 100%; height: 220px; display: block; }
+
+    .chart-legend {
+      display: flex; gap: 1.25rem; padding: .5rem 1rem .75rem; flex-wrap: wrap;
+    }
+    .legend-item { display: flex; align-items: center; gap: .35rem; font-size: .75rem; color: var(--muted); cursor: pointer; user-select: none; }
+    .legend-dot  { width: 10px; height: 10px; border-radius: 50%; }
+    .legend-item.inactive { opacity: .35; }
+
+    .chart-controls { display: flex; gap: .5rem; padding: .5rem 1rem 0; flex-wrap: wrap; }
+    .chart-host-btn {
+      background: var(--bg2); border: 1px solid var(--border); color: var(--muted);
+      border-radius: 99px; padding: .2rem .65rem; font-size: .72rem; cursor: pointer; transition: var(--transition);
+      white-space: nowrap;
+    }
+    .chart-host-btn.active  { border-color: var(--accent); color: var(--accent); background: var(--glow); }
+    .chart-host-btn:hover   { border-color: var(--accent2); color: var(--accent2); }
+
+    /* ── HOST CARDS ── */
+    .hosts-grid {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: .75rem; padding: 1rem;
+    }
+    .host-card {
+      background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: .85rem 1rem; transition: var(--transition); position: relative; overflow: hidden;
+    }
+    .host-card::before {
+      content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px;
+      background: var(--online-c); transition: background .3s;
+    }
+    .host-card.degraded::before { background: var(--degraded-c); }
+    .host-card.offline::before  { background: var(--offline-c); }
+    .host-card.offline          { opacity: .65; }
+    .host-card:hover { border-color: rgba(0,212,255,.4); }
+
+    .host-card-top { display: flex; align-items: flex-start; justify-content: space-between; margin-bottom: .5rem; }
+    .host-hostname { font-weight: 700; color: var(--bright); font-size: .9rem; }
+    .host-ip       { font-size: .73rem; color: var(--muted); font-family: 'Cascadia Code', monospace; }
+    .host-role     { font-size: .7rem; color: var(--muted); margin-top: .1rem; }
+    .status-badge  {
+      font-size: .68rem; font-weight: 700; padding: 2px 8px; border-radius: 99px; text-transform: uppercase;
+      letter-spacing: .04em; white-space: nowrap;
+    }
+    .badge-online   { background: rgba(46,160,67,.2);  color: var(--online-c);  border: 1px solid rgba(46,160,67,.4); }
+    .badge-degraded { background: rgba(210,153,34,.2); color: var(--degraded-c);border: 1px solid rgba(210,153,34,.4); }
+    .badge-offline  { background: rgba(248,81,73,.2);  color: var(--offline-c); border: 1px solid rgba(248,81,73,.4); }
+
+    .host-metrics { display: grid; grid-template-columns: 1fr 1fr; gap: .3rem; margin-top: .6rem; }
+    .metric-item  { display: flex; flex-direction: column; }
+    .metric-label { font-size: .68rem; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+    .metric-value { font-size: .88rem; font-weight: 600; color: var(--bright); font-family: 'Cascadia Code', monospace; }
+    .metric-value.warn  { color: var(--degraded-c); }
+    .metric-value.crit  { color: var(--offline-c); }
+    .metric-value.good  { color: var(--online-c); }
+
+    /* Sparkline por host */
+    .host-sparkline { width: 100%; height: 32px; margin-top: .5rem; display: block; }
+
+    /* ── ALERTS PANEL ── */
+    #alertsList { max-height: 420px; overflow-y: auto; }
+    .alert-item {
+      display: flex; gap: .6rem; padding: .6rem .75rem;
+      border-bottom: 1px solid rgba(30,58,95,.5); align-items: flex-start;
+      animation: fadeIn .3s ease;
+    }
+    @keyframes fadeIn { from{opacity:0;transform:translateY(-4px)} to{opacity:1;transform:translateY(0)} }
+    .alert-item:last-child { border-bottom: none; }
+    .alert-icon { font-size: 1rem; flex-shrink: 0; margin-top: .05rem; }
+    .alert-body  { flex: 1; min-width: 0; }
+    .alert-msg   { font-size: .8rem; color: var(--bright); word-break: break-word; }
+    .alert-host  { font-size: .72rem; color: var(--accent); }
+    .alert-ts    { font-size: .68rem; color: var(--muted); white-space: nowrap; }
+    .alert-item.unread { background: rgba(0,212,255,.04); }
+    .empty-alerts { padding: 2rem; text-align: center; color: var(--muted); font-size: .85rem; }
+
+    /* ── FOOTER ── */
+    footer { text-align: center; font-size: .72rem; color: var(--muted); padding: .5rem 0 1rem; }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+      <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
+    </svg>
+    Network Monitor
+  </div>
+  <span style="color:var(--muted);font-size:.78rem;" id="lastUpdate">Conectando…</span>
+  <div id="wsStatus">
+    <div class="dot" id="wsDot"></div>
+    <span id="wsLabel">Desconectado</span>
+    <span id="alertBadge">0</span>
+  </div>
+</header>
+
+<main>
+<div class="container">
+
+  <!-- Stat Cards -->
+  <div class="stats-row">
+    <div class="stat-card">
+      <div class="stat-v" id="statTotal">—</div>
+      <div class="stat-l">Hosts</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-v" id="statOnline" style="color:var(--online-c)">—</div>
+      <div class="stat-l">Online</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-v" id="statDegraded" style="color:var(--degraded-c)">—</div>
+      <div class="stat-l">Degradados</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-v" id="statOffline" style="color:var(--offline-c)">—</div>
+      <div class="stat-l">Offline</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-v" id="statAvgLat">—</div>
+      <div class="stat-l">Latência Média</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-v" id="statAlerts" style="color:var(--offline-c)">—</div>
+      <div class="stat-l">Alertas (não lidos)</div>
+    </div>
+  </div>
+
+  <!-- Chart + Alerts -->
+  <div class="two-col" style="margin-top:1.25rem;">
+
+    <!-- Left: Chart + Host Cards -->
+    <div style="display:flex;flex-direction:column;gap:1.25rem;">
+
+      <!-- Chart -->
+      <div class="panel">
+        <div class="panel-header">
+          <span class="panel-title">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+            Latência em Tempo Real (últimos 60s)
+          </span>
+          <div style="display:flex;gap:.5rem;align-items:center;">
+            <select id="chartMetric" onchange="updateChartMetric()" style="background:var(--bg2);border:1px solid var(--border);color:var(--muted);border-radius:4px;padding:2px 6px;font-size:.75rem;">
+              <option value="latency">Latência (ms)</option>
+              <option value="loss">Packet Loss (%)</option>
+              <option value="bwIn">BW In (Mbps)</option>
+              <option value="bwOut">BW Out (Mbps)</option>
+            </select>
+          </div>
+        </div>
+        <div id="chartControls" class="chart-controls"></div>
+        <canvas id="chartCanvas"></canvas>
+        <div class="chart-legend" id="chartLegend"></div>
+      </div>
+
+      <!-- Host Cards -->
+      <div class="panel">
+        <div class="panel-header">
+          <span class="panel-title">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+            Status por Host
+          </span>
+          <span id="hostUpdateLabel" style="font-size:.72rem;color:var(--muted);"></span>
+        </div>
+        <div class="hosts-grid" id="hostsGrid"></div>
+      </div>
+    </div>
+
+    <!-- Right: Alerts -->
+    <div class="panel" style="align-self:start;position:sticky;top:70px;">
+      <div class="panel-header">
+        <span class="panel-title">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 01-3.46 0"/></svg>
+          Alertas
+        </span>
+        <button class="btn-clear" onclick="clearAlerts()">Limpar</button>
+      </div>
+      <div id="alertsList">
+        <div class="empty-alerts">Nenhum alerta ainda.</div>
+      </div>
+    </div>
+
+  </div><!-- /two-col -->
+</div><!-- /container -->
+</main>
+
+<footer>Network Monitor v1.0 — TrustIT — Atualiza a cada 2s via WebSocket</footer>
+
+<script>
+/* ============================================================
+   ESTADO GLOBAL
+   ============================================================ */
+const WS_URL       = `ws://${location.host}`;
+const COLORS       = [
+  '#00d4ff','#56d364','#e3b341','#ff7b72','#bc8cff',
+  '#39c5cf','#ffa07a','#87ceeb','#dda0dd','#98fb98'
+];
+const HISTORY_LEN  = 60;
+
+let ws             = null;
+let wsConnected    = false;
+let allHosts       = [];
+let allMetrics     = {};
+let historyData    = {};
+let alertsData     = [];
+let chartMetric    = 'latency';
+let selectedHosts  = new Set();   // hosts ativos no gráfico
+let chartVisible   = {};          // qual série está visível na legenda
+let animationFrame = null;
+
+/* ============================================================
+   WEBSOCKET
+   ============================================================ */
+function connectWS() {
+  ws = new WebSocket(WS_URL);
+
+  ws.onopen = () => {
+    wsConnected = true;
+    document.getElementById('wsDot').classList.add('connected');
+    document.getElementById('wsLabel').textContent = 'Conectado';
+    console.log('[WS] Conectado');
+  };
+
+  ws.onmessage = (e) => {
+    try {
+      const msg = JSON.parse(e.data);
+      handleMessage(msg);
+    } catch (err) {
+      console.warn('[WS] Mensagem inválida:', err);
+    }
+  };
+
+  ws.onclose = () => {
+    wsConnected = false;
+    document.getElementById('wsDot').classList.remove('connected');
+    document.getElementById('wsLabel').textContent = 'Reconectando…';
+    setTimeout(connectWS, 3000);
+  };
+
+  ws.onerror = (err) => {
+    console.error('[WS] Erro:', err);
+    ws.close();
+  };
+}
+
+function handleMessage(msg) {
+  if (msg.type === 'init') {
+    allHosts = msg.hosts || [];
+    // Inicializa histórico
+    if (msg.history) {
+      Object.assign(historyData, msg.history);
+    }
+    msg.metrics.forEach(m => { allMetrics[m.id] = m; });
+    if (msg.alerts) prependAlerts(msg.alerts);
+
+    // Inicializa selectedHosts com os primeiros 4
+    selectedHosts = new Set(allHosts.slice(0, 4).map(h => h.id));
+    buildChartControls();
+    buildChartLegend();
+    renderHostCards();
+    updateStats();
+  } else if (msg.type === 'metrics') {
+    msg.metrics.forEach(m => {
+      allMetrics[m.id] = m;
+    });
+    if (msg.alerts && msg.alerts.length) {
+      prependAlerts(msg.alerts);
+    }
+    renderHostCards();
+    updateStats();
+    updateLastUpdate();
+    drawChart();
+  }
+}
+
+/* ============================================================
+   HISTÓRICO — obtido via REST para ter dados mais completos
+   ============================================================ */
+async function fetchHistory() {
+  try {
+    const res = await fetch('/api/history');
+    const j   = await res.json();
+    if (j.success) Object.assign(historyData, j.data);
+  } catch (_) {}
+}
+
+/* ============================================================
+   STATS
+   ============================================================ */
+function updateStats() {
+  const hosts     = Object.values(allMetrics);
+  const online    = hosts.filter(h => h.status === 'online').length;
+  const degraded  = hosts.filter(h => h.status === 'degraded').length;
+  const offline   = hosts.filter(h => h.status === 'offline').length;
+  const latencies = hosts.filter(h => h.latency !== null).map(h => h.latency);
+  const avgLat    = latencies.length ? (latencies.reduce((a,b)=>a+b,0)/latencies.length).toFixed(1) : '—';
+  const unread    = alertsData.filter(a => !a.read).length;
+
+  document.getElementById('statTotal').textContent    = hosts.length || '—';
+  document.getElementById('statOnline').textContent   = online;
+  document.getElementById('statDegraded').textContent = degraded;
+  document.getElementById('statOffline').textContent  = offline;
+  document.getElementById('statAvgLat').textContent   = avgLat !== '—' ? avgLat + 'ms' : '—';
+  document.getElementById('statAlerts').textContent   = unread;
+
+  const badge = document.getElementById('alertBadge');
+  if (unread > 0) { badge.style.display = ''; badge.textContent = unread; }
+  else { badge.style.display = 'none'; }
+}
+
+function updateLastUpdate() {
+  const now = new Date();
+  document.getElementById('lastUpdate').textContent = `Atualizado: ${now.toLocaleTimeString('pt-BR')}`;
+  document.getElementById('hostUpdateLabel').textContent = now.toLocaleTimeString('pt-BR');
+}
+
+/* ============================================================
+   HOST CARDS
+   ============================================================ */
+function renderHostCards() {
+  const grid = document.getElementById('hostsGrid');
+  if (!allHosts.length) return;
+
+  allHosts.forEach(host => {
+    const m   = allMetrics[host.id];
+    if (!m) return;
+    let el = document.getElementById('hc-' + host.id);
+    if (!el) {
+      el = document.createElement('div');
+      el.id        = 'hc-' + host.id;
+      el.className = 'host-card';
+      grid.appendChild(el);
+    }
+    el.className = 'host-card ' + (m.status || 'offline');
+
+    const latClass  = m.latency === null ? 'crit'
+                    : m.latency > 100   ? 'crit'
+                    : m.latency > 50    ? 'warn'
+                    : 'good';
+    const lossClass = m.loss > 5 ? 'crit' : m.loss > 1 ? 'warn' : 'good';
+    const badgeCls  = m.status === 'online' ? 'badge-online'
+                    : m.status === 'degraded' ? 'badge-degraded'
+                    : 'badge-offline';
+    const latText   = m.latency === null ? 'Timeout' : m.latency.toFixed(1) + ' ms';
+    const bwInText  = m.bwIn  !== null ? m.bwIn.toFixed(0)  + ' Mbps' : '—';
+    const bwOutText = m.bwOut !== null ? m.bwOut.toFixed(0) + ' Mbps' : '—';
+
+    // Sparkline mínima
+    const spark = buildSparklineSVG(host.id, 'latency');
+
+    el.innerHTML = `
+      <div class="host-card-top">
+        <div>
+          <div class="host-hostname">${esc(m.hostname)}</div>
+          <div class="host-ip">${esc(m.ip)}</div>
+          <div class="host-role">${esc(m.role)}</div>
+        </div>
+        <span class="status-badge ${badgeCls}">${m.status}</span>
+      </div>
+      <div class="host-metrics">
+        <div class="metric-item">
+          <span class="metric-label">Latência</span>
+          <span class="metric-value ${latClass}">${latText}</span>
+        </div>
+        <div class="metric-item">
+          <span class="metric-label">Packet Loss</span>
+          <span class="metric-value ${lossClass}">${m.loss !== null ? m.loss.toFixed(2) + '%' : '—'}</span>
+        </div>
+        <div class="metric-item">
+          <span class="metric-label">BW In</span>
+          <span class="metric-value">${bwInText}</span>
+        </div>
+        <div class="metric-item">
+          <span class="metric-label">BW Out</span>
+          <span class="metric-value">${bwOutText}</span>
+        </div>
+      </div>
+      ${spark}
+    `;
+  });
+}
+
+function buildSparklineSVG(hostId, metric) {
+  const hist = historyData[hostId];
+  if (!hist || hist.length < 2) return '';
+
+  const vals  = hist.map(p => p[metric] ?? 0);
+  const max   = Math.max(...vals, 1);
+  const W = 260, H = 32;
+  const pts   = vals.map((v, i) => {
+    const x = (i / (vals.length - 1)) * W;
+    const y = H - (v / max) * (H - 4) - 2;
+    return `${x.toFixed(1)},${y.toFixed(1)}`;
+  }).join(' ');
+
+  const lastVal = vals[vals.length - 1];
+  const color   = lastVal > 100 ? '#f85149' : lastVal > 50 ? '#e3b341' : '#00d4ff';
+
+  return `<svg class="host-sparkline" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">
+    <polyline points="${pts}" fill="none" stroke="${color}" stroke-width="1.5" opacity=".7"/>
+  </svg>`;
+}
+
+/* ============================================================
+   CANVAS CHART — Latência em tempo real
+   ============================================================ */
+const CHART_SERIES_COLORS = {};
+
+function buildChartControls() {
+  const el = document.getElementById('chartControls');
+  el.innerHTML = '';
+  allHosts.forEach(h => {
+    const btn = document.createElement('button');
+    btn.className = 'chart-host-btn' + (selectedHosts.has(h.id) ? ' active' : '');
+    btn.textContent = h.hostname;
+    btn.onclick = () => {
+      if (selectedHosts.has(h.id)) selectedHosts.delete(h.id);
+      else selectedHosts.add(h.id);
+      btn.classList.toggle('active');
+      buildChartLegend();
+      drawChart();
+    };
+    el.appendChild(btn);
+  });
+}
+
+function buildChartLegend() {
+  const el = document.getElementById('chartLegend');
+  el.innerHTML = '';
+  let i = 0;
+  selectedHosts.forEach(id => {
+    const host  = allHosts.find(h => h.id === id);
+    if (!host) return;
+    const color = COLORS[i % COLORS.length];
+    CHART_SERIES_COLORS[id] = color;
+    if (chartVisible[id] === undefined) chartVisible[id] = true;
+
+    const item = document.createElement('div');
+    item.className = 'legend-item' + (chartVisible[id] ? '' : ' inactive');
+    item.innerHTML = `<span class="legend-dot" style="background:${color}"></span>${esc(host.hostname)}`;
+    item.onclick = () => {
+      chartVisible[id] = !chartVisible[id];
+      item.classList.toggle('inactive');
+      drawChart();
+    };
+    el.appendChild(item);
+    i++;
+  });
+}
+
+function updateChartMetric() {
+  chartMetric = document.getElementById('chartMetric').value;
+  drawChart();
+}
+
+function drawChart() {
+  const canvas = document.getElementById('chartCanvas');
+  if (!canvas) return;
+  const dpr    = window.devicePixelRatio || 1;
+  const W      = canvas.clientWidth;
+  const H      = canvas.clientHeight || 220;
+
+  if (canvas.width !== W * dpr || canvas.height !== H * dpr) {
+    canvas.width  = W * dpr;
+    canvas.height = H * dpr;
+  }
+
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, W, H);
+
+  const PAD = { top: 12, right: 16, bottom: 28, left: 46 };
+  const cW   = W - PAD.left - PAD.right;
+  const cH   = H - PAD.top  - PAD.bottom;
+
+  // Encontra max de todos os valores visíveis
+  let globalMax = 0;
+  selectedHosts.forEach(id => {
+    if (!chartVisible[id]) return;
+    const hist = historyData[id];
+    if (!hist) return;
+    hist.forEach(p => {
+      const v = p[chartMetric] ?? 0;
+      if (v > globalMax) globalMax = v;
+    });
+  });
+  if (globalMax === 0) globalMax = 10;
+  const yMax = globalMax * 1.15;
+
+  // Grid
+  ctx.strokeStyle = 'rgba(30,58,95,0.6)';
+  ctx.lineWidth   = 1;
+  const gridLines = 4;
+  for (let g = 0; g <= gridLines; g++) {
+    const y = PAD.top + (g / gridLines) * cH;
+    ctx.beginPath(); ctx.moveTo(PAD.left, y); ctx.lineTo(PAD.left + cW, y); ctx.stroke();
+
+    const val = yMax - (g / gridLines) * yMax;
+    ctx.fillStyle = 'rgba(136,146,164,0.7)';
+    ctx.font      = `${10 * dpr / dpr}px Segoe UI`;
+    ctx.textAlign = 'right';
+    ctx.fillText(val.toFixed(1), PAD.left - 5, y + 4);
+  }
+
+  // X axis labels (timestamp)
+  const firstHist = historyData[Array.from(selectedHosts)[0]];
+  if (firstHist && firstHist.length > 1) {
+    ctx.fillStyle = 'rgba(136,146,164,0.7)';
+    ctx.textAlign = 'center';
+    ctx.font      = '10px Segoe UI';
+    const step = Math.max(1, Math.floor(firstHist.length / 6));
+    for (let i = 0; i < firstHist.length; i += step) {
+      const x  = PAD.left + (i / (HISTORY_LEN - 1)) * cW;
+      const ts = new Date(firstHist[i].ts);
+      const lbl = ts.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      ctx.fillText(lbl, x, H - PAD.bottom + 12);
+    }
+  }
+
+  // Séries
+  let si = 0;
+  selectedHosts.forEach(id => {
+    const color = CHART_SERIES_COLORS[id] || COLORS[si % COLORS.length];
+    si++;
+    if (!chartVisible[id]) return;
+    const hist = historyData[id];
+    if (!hist || hist.length < 2) return;
+
+    // Área
+    ctx.beginPath();
+    hist.forEach((p, i) => {
+      const x = PAD.left + (i / (HISTORY_LEN - 1)) * cW;
+      const v = p[chartMetric] ?? 0;
+      const y = PAD.top + cH - (v / yMax) * cH;
+      i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+    });
+    ctx.lineTo(PAD.left + ((hist.length - 1) / (HISTORY_LEN - 1)) * cW, PAD.top + cH);
+    ctx.lineTo(PAD.left, PAD.top + cH);
+    ctx.closePath();
+    ctx.fillStyle = color + '18';
+    ctx.fill();
+
+    // Linha
+    ctx.beginPath();
+    ctx.strokeStyle = color;
+    ctx.lineWidth   = 1.8;
+    ctx.lineJoin    = 'round';
+    hist.forEach((p, i) => {
+      const x = PAD.left + (i / (HISTORY_LEN - 1)) * cW;
+      const v = p[chartMetric] ?? 0;
+      const y = PAD.top + cH - (v / yMax) * cH;
+      i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+    });
+    ctx.stroke();
+
+    // Último ponto
+    const last  = hist[hist.length - 1];
+    const lx    = PAD.left + ((hist.length - 1) / (HISTORY_LEN - 1)) * cW;
+    const lv    = last[chartMetric] ?? 0;
+    const ly    = PAD.top + cH - (lv / yMax) * cH;
+    ctx.beginPath();
+    ctx.arc(lx, ly, 3.5, 0, Math.PI * 2);
+    ctx.fillStyle = color; ctx.fill();
+  });
+
+  // Label do eixo Y
+  ctx.save();
+  ctx.translate(10, PAD.top + cH / 2);
+  ctx.rotate(-Math.PI / 2);
+  ctx.fillStyle = 'rgba(136,146,164,0.7)';
+  ctx.textAlign = 'center';
+  ctx.font      = '10px Segoe UI';
+  const yLabel  = chartMetric === 'latency' ? 'ms'
+                : chartMetric === 'loss'    ? '%'
+                : 'Mbps';
+  ctx.fillText(yLabel, 0, 0);
+  ctx.restore();
+}
+
+/* ============================================================
+   ALERTAS
+   ============================================================ */
+function prependAlerts(newAlerts) {
+  if (!newAlerts || !newAlerts.length) return;
+  const existing = new Set(alertsData.map(a => a.id));
+  const toAdd    = newAlerts.filter(a => !existing.has(a.id));
+  if (!toAdd.length) return;
+
+  alertsData = [...toAdd, ...alertsData].slice(0, 200);
+  renderAlerts();
+}
+
+function renderAlerts() {
+  const el = document.getElementById('alertsList');
+  if (!alertsData.length) {
+    el.innerHTML = '<div class="empty-alerts">Nenhum alerta ainda.</div>';
+    return;
+  }
+
+  el.innerHTML = alertsData.slice(0, 60).map(a => {
+    const icon   = a.severity === 'critical' ? '🔴'
+                 : a.severity === 'warning'  ? '🟡'
+                 : 'ℹ️';
+    const ts     = new Date(a.timestamp).toLocaleTimeString('pt-BR');
+    return `<div class="alert-item${a.read ? '' : ' unread'}">
+      <span class="alert-icon">${icon}</span>
+      <div class="alert-body">
+        <div class="alert-host">${esc(a.hostname)}</div>
+        <div class="alert-msg">${esc(a.message)}</div>
+      </div>
+      <span class="alert-ts">${ts}</span>
+    </div>`;
+  }).join('');
+}
+
+function clearAlerts() {
+  alertsData.forEach(a => { a.read = true; });
+  if (ws && ws.readyState === WebSocket.OPEN) {
+    ws.send(JSON.stringify({ type: 'mark_read', ids: alertsData.map(a => a.id) }));
+  }
+  document.getElementById('alertBadge').style.display = 'none';
+  renderAlerts();
+  updateStats();
+}
+
+/* ============================================================
+   UTILITIES
+   ============================================================ */
+function esc(s) {
+  return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+/* ============================================================
+   RESIZE OBSERVER para redesenhar o canvas
+   ============================================================ */
+if (window.ResizeObserver) {
+  new ResizeObserver(() => drawChart()).observe(document.getElementById('chartCanvas'));
+}
+
+/* ============================================================
+   INIT
+   ============================================================ */
+document.addEventListener('DOMContentLoaded', async () => {
+  await fetchHistory();
+  connectWS();
+  // Redesenha a cada 2s mesmo se não receber WS
+  setInterval(drawChart, 2000);
+});
+</script>
+</body>
+</html>

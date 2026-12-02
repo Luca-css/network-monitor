@@ -1,0 +1,4 @@
+* text=auto eol=lf
+
+# O dashboard (HTML/CSS/JS inline) não deve definir a linguagem do repositório
+public/*.html linguist-detectable=false

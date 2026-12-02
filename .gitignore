@@ -1,0 +1,17 @@
+# Dependências
+node_modules/
+
+# Logs e cobertura
+npm-debug.log*
+*.log
+coverage/
+
+# Ambiente
+.env
+.env.*
+
+# IDE / SO
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

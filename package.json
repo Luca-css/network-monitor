@@ -1,19 +1,31 @@
 {
   "name": "network-monitor",
   "version": "1.0.0",
-  "description": "Monitor de rede em tempo real com WebSocket — TrustIT",
+  "description": "Dashboard de monitoramento de rede em tempo real com Express e WebSocket",
   "main": "server.js",
+  "private": true,
   "scripts": {
     "start": "node server.js",
-    "dev": "node --watch server.js"
+    "dev": "node --watch server.js",
+    "lint": "eslint .",
+    "test": "node --test"
   },
   "dependencies": {
     "express": "^4.18.2",
     "ws": "^8.16.0"
   },
-  "engines": {
-    "node": ">=18.0.0"
+  "devDependencies": {
+    "@eslint/js": "^9.17.0",
+    "eslint": "^9.17.0",
+    "globals": "^15.14.0"
   },
-  "author": "Lucas Santos <lucas.santos@confiancaetecnologia.com.br>",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Luca-css/network-monitor.git"
+  },
+  "author": "Lucas Santos",
   "license": "MIT"
 }
